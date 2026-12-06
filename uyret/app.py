@@ -4,71 +4,17 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, Qt, QThread, Signal
+from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QHeaderView,
-    QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QProgressBar, QPushButton,
-    QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView, QApplication, QButtonGroup, QFileDialog, QHBoxLayout, QHeaderView,
+    QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QProgressBar, QStackedWidget,
+    QTableWidget, QTableWidgetItem, QWidget,
 )
 
 from . import __version__, dataset, theme
-
-
-class Worker(QThread):
-    """Запускает долгую функцию вне окна: fn(progress) -> result."""
-    progress = Signal(int, int)
-    done = Signal(object)
-    failed = Signal(str)
-
-    def __init__(self, fn):
-        super().__init__()
-        self.fn = fn
-
-    def run(self):
-        try:
-            self.done.emit(self.fn(self.progress.emit))
-        except Exception as e:
-            self.failed.emit(str(e))
-
-
-def label(text: str, name: str = "") -> QLabel:
-    w = QLabel(text)
-    w.setWordWrap(True)
-    if name:
-        w.setObjectName(name)
-    return w
-
-
-def button(text: str, primary: bool = False) -> QPushButton:
-    b = QPushButton(text)
-    b.setCursor(Qt.PointingHandCursor)
-    if primary:
-        b.setObjectName("primary")
-    return b
-
-
-class Card(QFrame):
-    def __init__(self, caption: str):
-        super().__init__()
-        self.setObjectName("card")
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(14, 10, 14, 10)
-        self.value = label("—", "cardValue")
-        lay.addWidget(self.value)
-        lay.addWidget(label(caption, "cardLabel"))
-
-
-class Page(QWidget):
-    def __init__(self, title: str, subtitle: str):
-        super().__init__()
-        self.setObjectName("page")
-        self.lay = QVBoxLayout(self)
-        self.lay.setContentsMargins(32, 28, 32, 24)
-        self.lay.setSpacing(12)
-        self.lay.addWidget(label(title, "title"))
-        self.lay.addWidget(label(subtitle, "muted"))
-        self.lay.addSpacing(4)
+from .train_page import TrainPage
+from .widgets import Card, Page, Worker, button, label
 
 
 class PlaceholderPage(Page):
@@ -82,6 +28,8 @@ class PlaceholderPage(Page):
 
 
 class DataPage(Page):
+    dataset_ready = Signal(str)
+
     def __init__(self, settings: QSettings):
         super().__init__("Данные", "Папки с записями из terk-rec: аудио и тексты к ним.")
         self.settings = settings
@@ -271,7 +219,13 @@ class DataPage(Page):
                     return
         items = self.items
         self.run(lambda progress: dataset.prepare(items, out_dir, progress=progress),
-                 lambda n: QMessageBox.information(self, "Готово", f"Подготовлено записей: {n}\n{out_dir}"))
+                 lambda n: self.prepared(n, out_dir))
+
+    def prepared(self, n: int, out_dir: Path):
+        self.settings.setValue("dataset", str(out_dir))
+        self.dataset_ready.emit(str(out_dir))
+        QMessageBox.information(self, "Готово", f"Подготовлено записей: {n}\n{out_dir}\n\n"
+                                "Датасет выбран на экране «Обучение».")
 
 
 class MainWindow(QMainWindow):
@@ -287,13 +241,15 @@ class MainWindow(QMainWindow):
         self.nav.setFixedWidth(190)
         self.pages = QStackedWidget()
         for name, page in [
-            ("Данные", DataPage(self.settings)),
-            ("Обучение", PlaceholderPage("Обучение", "Дообучение или обучение с нуля, график и примеры голоса.")),
+            ("Данные", data := DataPage(self.settings)),
+            ("Обучение", train := TrainPage(self.settings)),
             ("Проверка", PlaceholderPage("Проверка", "Напишите текст и послушайте модель.")),
             ("Экспорт", PlaceholderPage("Экспорт", "Модель .onnx для Piper.")),
         ]:
             self.nav.addItem(name)
             self.pages.addWidget(page)
+        self.data_page, self.train_page = data, train
+        data.dataset_ready.connect(train.set_dataset)
         self.nav.currentRowChanged.connect(self.pages.setCurrentIndex)
         self.nav.setCurrentRow(0)
 
@@ -307,7 +263,10 @@ class MainWindow(QMainWindow):
         self.statusBar().hide()
 
     def closeEvent(self, event):
-        worker = self.pages.widget(0).worker
+        if not self.train_page.can_close():
+            event.ignore()
+            return
+        worker = self.data_page.worker
         if worker and worker.isRunning():
             worker.wait()
         super().closeEvent(event)

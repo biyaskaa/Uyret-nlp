@@ -22,6 +22,7 @@ INITIAL = {"е": "je", "я": "ja"}
 CYR_VOWELS = "аеёиоуыэюя"
 IPA_VOWELS = set("aeioøuyɯ")
 PUNCT = set('.,!?;:-"\'()')
+OUT_PUNCT = set(".,!?;:-'")  # кавычек и скобок нет в таблице фонем Piper
 STRESS = "ˈ"
 LETTERS = set(SIMPLE)
 
@@ -70,7 +71,7 @@ def phonemize(text: str) -> str:
     out = []
     for tok in tokens:
         if tok in PUNCT:
-            if out:
+            if out and tok in OUT_PUNCT:
                 out[-1] += tok
         else:
             ipa = word_to_ipa(tok)

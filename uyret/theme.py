@@ -1,4 +1,7 @@
 """Минималистичная тема в стиле macOS; светлая или тёмная - как в системе."""
+import tempfile
+from pathlib import Path
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont, QGuiApplication
 
@@ -39,8 +42,17 @@ QProgressBar::chunk {{ background: {accent}; border-radius: 2px; }}
 QPushButton[seg] {{ border-radius: 0; padding: 4px 12px; margin-left: -1px; }}
 QPushButton[seg="left"] {{ border-top-left-radius: 6px; border-bottom-left-radius: 6px; }}
 QPushButton[seg="right"] {{ border-top-right-radius: 6px; border-bottom-right-radius: 6px; }}
-QPushButton[seg]:checked {{ background: {bg}; font-weight: 600; }}
+QPushButton[seg]:checked {{ background: {sel}; }}
 QTableWidget::item {{ padding: 0 6px; }}
+QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit {{ background: {bg}; border: 1px solid {line};
+    border-radius: 6px; padding: 4px 8px; }}
+QComboBox {{ padding-right: 24px; }}
+QComboBox::drop-down {{ border: none; width: 22px; }}
+QComboBox::down-arrow {{ image: url({arrow}); width: 10px; height: 10px; }}
+QComboBox QAbstractItemView {{ background: {bg}; border: 1px solid {line}; selection-background-color: {sel}; }}
+QPlainTextEdit {{ font-family: Consolas, monospace; font-size: 12px; }}
+QDialog {{ background: {bg}; }}
+QAbstractSpinBox {{ padding: 4px 8px; }}
 QListWidget::item {{ padding: 4px 6px; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; }}
 QScrollBar::handle:vertical {{ background: {sel}; border-radius: 4px; min-height: 30px; }}
@@ -56,4 +68,8 @@ def colors() -> dict:
 def apply(app) -> None:
     app.setStyle("Fusion")
     app.setFont(QFont("Segoe UI"))
-    app.setStyleSheet(QSS.format(**colors()))
+    c = colors()
+    arrow = Path(tempfile.gettempdir()) / f"uyret_arrow_{c['muted'][1:]}.svg"
+    arrow.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3" '
+                     f'fill="none" stroke="{c["muted"]}" stroke-width="1.5"/></svg>', encoding="utf-8")
+    app.setStyleSheet(QSS.format(arrow=arrow.as_posix(), **c))
