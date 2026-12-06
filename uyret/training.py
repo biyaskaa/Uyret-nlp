@@ -1,5 +1,6 @@
 """Настройки обучения, команда для Piper и чтение прогресса из events.jsonl."""
 import csv
+import shutil
 import json
 import urllib.request
 from dataclasses import asdict, dataclass, fields
@@ -150,6 +151,13 @@ def write_train_csv(data: DatasetInfo, run: Path) -> Path:
     return out
 
 
+def runner_path() -> Path:
+    """Копия runner.py вне папки exe: onefile-сборка распаковывается во временную папку."""
+    dst = env.home() / "runner.py"
+    shutil.copyfile(Path(__file__).with_name("runner.py"), dst)
+    return dst
+
+
 def command(s: Settings, data: DatasetInfo, gpu: env.Gpu | None, resume: Path | None) -> list[str]:
     run = run_dir(data)
     run.mkdir(parents=True, exist_ok=True)
@@ -158,7 +166,7 @@ def command(s: Settings, data: DatasetInfo, gpu: env.Gpu | None, resume: Path | 
     voice = f"{LANG}_{data.speakers[0] if len(data.speakers) == 1 else 'multi'}"
     accel = {"auto": "auto", "gpu": "gpu", "cpu": "cpu"}[s.device]
     args = [
-        str(env.python()), str(Path(__file__).with_name("runner.py")), str(run),
+        str(env.python()), str(runner_path()), str(run),
         "--uyret.sample_every", str(s.sample_every),
         "--data.voice_name", voice,
         "--data.csv_path", str(csv_path),

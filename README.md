@@ -44,3 +44,8 @@ python run.py
 pip install pytest
 python -m pytest tests
 ```
+
+## Сборка .exe
+
+GitHub Actions собирает `Uyret.exe` на каждый push: **Actions → build → Artifacts → Uyret-windows**.
+Для релиза создайте тег `v0.2.0` — exe прикрепится к релизу.
